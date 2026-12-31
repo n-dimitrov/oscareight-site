@@ -52,6 +52,7 @@
                     </div>
                     <div class="dropdown-divider"></div>
                     <button class="dropdown-item" id="badgesButton">Badges</button>
+                    <button class="dropdown-item" id="apiKeysButton">Connected apps</button>
                     <div class="dropdown-divider"></div>
                     <button class="dropdown-item" id="signOutButton">Sign out</button>
                 </div>
@@ -87,6 +88,41 @@
                 <!-- <div class="auth-divider">or</div> -->
                 <!-- Add more auth provider buttons here -->
             </div>
+        </div>
+    </div>
+    
+    <!-- Connect a device: approve an API key request from the CLI / skill -->
+    <div id="connectModal" class="auth-modal" aria-hidden="true">
+        <div class="auth-modal-content" role="dialog" aria-modal="true" aria-labelledby="connectTitle">
+            <button class="auth-close" id="connectClose" aria-label="Close">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                    <line x1="6" y1="18" x2="18" y2="6"></line>
+                </svg>
+            </button>
+            <div class="auth-modal-header">
+                <h2 id="connectTitle">Connect an agent</h2>
+                <p id="connectText"></p>
+            </div>
+            <div id="connectCode" class="connect-code"></div>
+            <div id="connectActions" class="connect-actions"></div>
+        </div>
+    </div>
+
+    <!-- Connected apps: AI agents and tools (API keys) of the signed-in user -->
+    <div id="keysModal" class="auth-modal" aria-hidden="true">
+        <div class="auth-modal-content" role="dialog" aria-modal="true" aria-labelledby="keysTitle">
+            <button class="auth-close" id="keysClose" aria-label="Close">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                    <line x1="6" y1="18" x2="18" y2="6"></line>
+                </svg>
+            </button>
+            <div class="auth-modal-header">
+                <h2 id="keysTitle">Connected apps</h2>
+                <p>AI agents with access to your movies.</p>
+            </div>
+            <div id="keysList" class="keys-list"></div>
         </div>
     </div>
     
@@ -2626,6 +2662,13 @@
   const db = getFirestore(app);
   const provider = new GoogleAuthProvider();
 
+  // API base. On localhost it can be pointed at a local API:
+  //   localStorage.setItem('oscareightApiBase', 'http://localhost:8787')
+  const API_BASE = (
+    (location.hostname === 'localhost' && localStorage.getItem('oscareightApiBase')) ||
+    'https://oscareight-api-389635339946.europe-west3.run.app'
+  ).replace(/\/$/, '');
+
   // DOM elements
   const signInButton = document.getElementById('signInButton');
   const signOutButton = document.getElementById('signOutButton');
@@ -3291,7 +3334,7 @@
 
     try {
       const token = await currentUser.getIdToken(true);
-      const url = `https://oscareight-api-389635339946.europe-west3.run.app/watch-providers?movieId=${movie.tmdb_id}&country=${countryCode}`;
+      const url = `${API_BASE}/watch-providers?movieId=${movie.tmdb_id}&country=${countryCode}`;
       const response = await fetch(url, {
         headers: {
           Authorization: `Bearer ${token}`
@@ -4177,6 +4220,222 @@
     }
   });
 
+  // ---- Connect a device / connected apps (API keys) ----
+  const connectModal = document.getElementById('connectModal');
+  const connectClose = document.getElementById('connectClose');
+  const connectTitle = document.getElementById('connectTitle');
+  const connectText = document.getElementById('connectText');
+  const connectCode = document.getElementById('connectCode');
+  const connectActions = document.getElementById('connectActions');
+  const apiKeysButton = document.getElementById('apiKeysButton');
+  const keysModal = document.getElementById('keysModal');
+  const keysClose = document.getElementById('keysClose');
+  const keysList = document.getElementById('keysList');
+
+  // Set by a link like /?connect=FQ7K-3NDA printed by `oscareight.sh login`.
+  let pendingConnectCode = new URLSearchParams(location.search).get('connect');
+
+  async function apiFetch(path, options = {}) {
+    const token = await currentUser.getIdToken();
+    return fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+    });
+  }
+
+  function toggleModal(modal, show) {
+    modal.classList.toggle('show', show);
+    modal.setAttribute('aria-hidden', show ? 'false' : 'true');
+  }
+
+  function connectButton(label, variant, onClick) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `connect-btn connect-btn--${variant}`;
+    button.textContent = label;
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  // All text goes through textContent: the device label comes from the requester.
+  function renderConnect({ title, text, code, buttons = [] }) {
+    connectTitle.textContent = title;
+    connectText.textContent = text;
+    connectCode.textContent = code || '';
+    connectCode.style.display = code ? '' : 'none';
+    connectActions.replaceChildren(...buttons);
+    connectActions.style.display = buttons.length ? '' : 'none';
+    toggleModal(connectModal, true);
+  }
+
+  function finishConnect() {
+    pendingConnectCode = null;
+    const url = new URL(location.href);
+    url.searchParams.delete('connect');
+    history.replaceState(null, '', url);
+  }
+
+  function closeConnect() {
+    toggleModal(connectModal, false);
+    finishConnect();
+  }
+
+  async function decideConnect(code, decision) {
+    connectActions.querySelectorAll('button').forEach((button) => { button.disabled = true; });
+    try {
+      const response = await apiFetch('/cli/verify', {
+        method: 'POST',
+        body: JSON.stringify({ code, decision })
+      });
+      finishConnect();
+      if (!response.ok) {
+        renderConnect({
+          title: 'Request expired',
+          text: 'Start again from your agent.'
+        });
+      } else if (decision === 'approve') {
+        renderConnect({
+          title: 'Connected',
+          text: 'Go back to your agent. Disconnect any time under Connected apps.'
+        });
+      } else {
+        renderConnect({ title: 'Not connected', text: 'Nothing was shared.' });
+      }
+    } catch (error) {
+      console.error('Connect error:', error);
+      renderConnect({ title: 'Connect an agent', text: 'Could not reach the server. Please try again.' });
+    }
+  }
+
+  async function showConnect() {
+    const code = pendingConnectCode;
+    if (!code) return;
+    if (!currentUser) {
+      renderConnect({
+        title: 'Connect an agent',
+        text: 'Sign in to connect your AI agent.',
+        code,
+        buttons: [connectButton('Sign in', 'primary', () => {
+          // Keep the code; showConnect runs again once signed in.
+          toggleModal(connectModal, false);
+          authModal.classList.add('show');
+        })]
+      });
+      return;
+    }
+    try {
+      const response = await apiFetch(`/cli/verify?code=${encodeURIComponent(code)}`);
+      if (pendingConnectCode !== code) return;
+      if (!response.ok) {
+        finishConnect();
+        renderConnect({
+          title: 'Code not found',
+          text: 'It may have expired. Start again from your agent.'
+        });
+        return;
+      }
+      const request = await response.json();
+      if (request.status !== 'pending') {
+        finishConnect();
+        renderConnect({
+          title: request.status === 'approved' ? 'Already connected' : 'Request expired',
+          text: request.status === 'approved'
+            ? 'Go back to your agent.'
+            : 'Start again from your agent.'
+        });
+        return;
+      }
+      const canWrite = (request.scopes || []).includes('write');
+      renderConnect({
+        title: `Connect ${request.label || 'an agent'}?`,
+        text: (canWrite
+            ? 'This AI agent will see your movies and can mark them watched. '
+            : 'This AI agent will see your movies and what you watched. ') +
+          'Approve only if the code matches.',
+        code: request.user_code,
+        buttons: [
+          connectButton('Deny', 'ghost', () => decideConnect(request.user_code, 'deny')),
+          connectButton('Approve', 'primary', () => decideConnect(request.user_code, 'approve'))
+        ]
+      });
+    } catch (error) {
+      console.error('Connect error:', error);
+      renderConnect({ title: 'Connect an agent', text: 'Could not reach the server. Please try again.', code });
+    }
+  }
+
+  function keysMessage(text) {
+    const message = document.createElement('p');
+    message.className = 'keys-empty';
+    message.textContent = text;
+    keysList.replaceChildren(message);
+  }
+
+  async function loadKeys() {
+    if (!currentUser) return;
+    keysMessage('Loading...');
+    try {
+      const response = await apiFetch('/keys');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const { keys } = await response.json();
+      if (!keys.length) {
+        keysMessage('Nothing is connected yet.');
+        return;
+      }
+      keysList.replaceChildren(...keys.map((key) => {
+        const row = document.createElement('div');
+        row.className = 'key-row';
+        const info = document.createElement('div');
+        info.className = 'key-info';
+        const name = document.createElement('div');
+        name.className = 'key-name';
+        name.textContent = key.label || 'CLI';
+        const meta = document.createElement('div');
+        meta.className = 'key-meta';
+        const access = (key.scopes || []).includes('write') ? 'View and mark' : 'View only';
+        const created = key.created_at ? new Date(key.created_at).toLocaleDateString() : '';
+        const used = key.last_used_at ? `last used ${new Date(key.last_used_at).toLocaleDateString()}` : 'never used';
+        meta.textContent = `${access} · connected ${created} · ${used}`;
+        info.append(name, meta);
+        const revoke = document.createElement('button');
+        revoke.type = 'button';
+        revoke.className = 'country-toggle';
+        revoke.textContent = 'Disconnect';
+        revoke.addEventListener('click', async () => {
+          revoke.disabled = true;
+          try {
+            const result = await apiFetch(`/keys/${encodeURIComponent(key.id)}`, { method: 'DELETE' });
+            if (!result.ok) throw new Error(`HTTP ${result.status}`);
+            loadKeys();
+          } catch (error) {
+            console.error('Revoke error:', error);
+            revoke.disabled = false;
+            revoke.textContent = 'Try again';
+          }
+        });
+        row.append(info, revoke);
+        return row;
+      }));
+    } catch (error) {
+      console.error('Keys load error:', error);
+      keysMessage('Could not load connected apps.');
+    }
+  }
+
+  connectClose.addEventListener('click', closeConnect);
+  connectModal.addEventListener('click', (e) => {
+    if (e.target === connectModal) closeConnect();
+  });
+  apiKeysButton.addEventListener('click', () => {
+    userDropdown.classList.remove('show');
+    toggleModal(keysModal, true);
+    loadKeys();
+  });
+  keysClose.addEventListener('click', () => toggleModal(keysModal, false));
+  keysModal.addEventListener('click', (e) => {
+    if (e.target === keysModal) toggleModal(keysModal, false);
+  });
+
   // Listen for authentication state changes
   onAuthStateChanged(auth, async (user) => {
     if (user) {
@@ -4209,6 +4468,7 @@
       if (isMovieDetailOpen() && currentMovieData) {
         prepareMovieProviders(currentMovieData);
       }
+      showConnect();
     } else {
       // User is signed out
       currentUser = null;
@@ -4238,6 +4498,8 @@
       if (window.updateResultsCount) {
         window.updateResultsCount();
       }
+      toggleModal(keysModal, false);
+      showConnect();
     }
   });
 
