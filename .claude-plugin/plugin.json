@@ -1,0 +1,10 @@
+{
+  "name": "oscareight",
+  "displayName": "OscarEight",
+  "version": "1.0.0",
+  "description": "Oscar winners and nominees since 1970 with your own watched and unwatched movies from OscarEight.",
+  "author": { "name": "Niki Dimitrov", "url": "https://github.com/n-dimitrov/oscareight-site" },
+  "repository": "https://github.com/n-dimitrov/oscareight-site",
+  "homepage": "https://oscareight.app",
+  "keywords": ["oscars", "movies", "watchlist", "academy awards"]
+}
