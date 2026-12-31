@@ -501,6 +501,81 @@ header p {
     color: var(--ink-soft);
 }
 
+.agent-modal-content {
+    max-width: 520px;
+    max-height: 90vh;
+    overflow-y: auto;
+}
+
+#agentModal .auth-modal-header {
+    padding-right: 36px;
+}
+
+#agentModal .auth-modal-header h2 {
+    font-size: 1.5em;
+}
+
+.agent-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.agent-step-title {
+    font-weight: 600;
+    color: var(--ink);
+    margin-top: 6px;
+}
+
+.agent-label {
+    font-size: 0.8em;
+    font-weight: 600;
+    color: var(--ink-soft);
+    margin-top: 4px;
+}
+
+.agent-cmd {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 8px 8px 12px;
+    border-radius: 10px;
+    background: rgba(13, 19, 33, 0.05);
+    border: 1px solid rgba(13, 19, 33, 0.08);
+}
+
+.agent-cmd code {
+    flex: 1;
+    min-width: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.78em;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+    user-select: all;
+}
+
+.agent-copy {
+    flex-shrink: 0;
+}
+
+.agent-note {
+    font-size: 0.9em;
+    color: var(--ink-soft);
+}
+
+.agent-link {
+    margin-top: 14px;
+    padding: 0;
+    border: none;
+    background: none;
+    font-family: var(--body-font);
+    font-size: 0.9em;
+    font-weight: 600;
+    color: var(--teal);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 .auth-divider {
     display: flex;
     align-items: center;

@@ -123,9 +123,37 @@
                 <p>AI agents with access to your movies.</p>
             </div>
             <div id="keysList" class="keys-list"></div>
+            <button type="button" class="agent-link" id="keysAgentLink">How to connect an agent</button>
         </div>
     </div>
     
+    <!-- Use with your AI agent: install instructions for the skill -->
+    <div id="agentModal" class="auth-modal" aria-hidden="true">
+        <div class="auth-modal-content agent-modal-content" role="dialog" aria-modal="true" aria-labelledby="agentTitle">
+            <button class="auth-close" id="agentClose" aria-label="Close">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                    <line x1="6" y1="18" x2="18" y2="6"></line>
+                </svg>
+            </button>
+            <div class="auth-modal-header">
+                <h2 id="agentTitle">Use with your AI agent</h2>
+                <p>Ask your agent about Oscar movies and what you've watched.</p>
+            </div>
+            <div class="agent-steps">
+                <div class="agent-step-title">1. Install the skill</div>
+                <div class="agent-label">Claude Code</div>
+                <div class="agent-cmd"><code>/plugin marketplace add https://oscareight.app/marketplace.json</code><button type="button" class="country-toggle agent-copy">Copy</button></div>
+                <div class="agent-cmd"><code>/plugin install oscareight@oscareight</code><button type="button" class="country-toggle agent-copy">Copy</button></div>
+                <div class="agent-label">Codex, Gemini CLI, Cursor and others</div>
+                <div class="agent-cmd"><code>curl -LsSf https://oscareight.app/install.sh | sh</code><button type="button" class="country-toggle agent-copy">Copy</button></div>
+                <div class="agent-step-title">2. Ask</div>
+                <p class="agent-note">"Which Best Picture winners haven't I watched?"</p>
+                <p class="agent-note">The first time, your browser opens here to approve the connection. Needs Python 3.</p>
+            </div>
+        </div>
+    </div>
+
     <div class="container">
         <header class="hero">
             <h1 class="hero-title">
@@ -197,6 +225,7 @@
         <footer>
             <p>Movie posters and data provided by <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDb</a>.</p>
             <p>OscarEight is not affiliated with the Academy of Motion Picture Arts and Sciences.</p>
+            <p><a href="#agents" id="agentInfoLink">Use OscarEight with your AI agent</a></p>
         </footer>
     </div>
 
@@ -4435,6 +4464,40 @@
   keysModal.addEventListener('click', (e) => {
     if (e.target === keysModal) toggleModal(keysModal, false);
   });
+
+  // ---- Use with your AI agent (install instructions, also at /#agents) ----
+  const agentModal = document.getElementById('agentModal');
+  const openAgentModal = () => toggleModal(agentModal, true);
+  const closeAgentModal = () => {
+    toggleModal(agentModal, false);
+    if (location.hash === '#agents') {
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  };
+  document.getElementById('agentInfoLink').addEventListener('click', (e) => {
+    e.preventDefault();
+    openAgentModal();
+  });
+  document.getElementById('keysAgentLink').addEventListener('click', () => {
+    toggleModal(keysModal, false);
+    openAgentModal();
+  });
+  document.getElementById('agentClose').addEventListener('click', closeAgentModal);
+  agentModal.addEventListener('click', (e) => {
+    if (e.target === agentModal) closeAgentModal();
+  });
+  agentModal.querySelectorAll('.agent-copy').forEach((button) => {
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(button.previousElementSibling.textContent);
+        button.textContent = 'Copied';
+      } catch (error) {
+        button.textContent = 'Select it';
+      }
+      setTimeout(() => { button.textContent = 'Copy'; }, 1500);
+    });
+  });
+  if (location.hash === '#agents') openAgentModal();
 
   // Listen for authentication state changes
   onAuthStateChanged(auth, async (user) => {

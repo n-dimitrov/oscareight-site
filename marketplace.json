@@ -1,0 +1,12 @@
+{
+  "name": "oscareight",
+  "description": "OscarEight: Oscar movies and what you have watched",
+  "owner": { "name": "Niki Dimitrov" },
+  "plugins": [
+    {
+      "name": "oscareight",
+      "source": { "source": "url", "url": "https://github.com/n-dimitrov/oscareight-site.git" },
+      "description": "Oscar winners and nominees since 1970 with your own watched and unwatched movies from OscarEight."
+    }
+  ]
+}
